@@ -1,0 +1,21 @@
+{
+  "name": "azure-gh-od-tempconv-web",
+  "version": "1.0.0",
+  "description": "Web app that converts temperatures by calling the tempconv function",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc",
+    "test": "npm run build && node --test \"dist/**/*.test.js\"",
+    "start": "node dist/server.js",
+    "dev": "npm run build && node dist/server.js"
+  },
+  "dependencies": {
+    "azure-gh-od-tempconv-lib": "github:avishkarabhishek786/azure-gh-od-tempconv-lib#v1.0.0",
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.7",
+    "typescript": "^7.0.2"
+  }
+}
