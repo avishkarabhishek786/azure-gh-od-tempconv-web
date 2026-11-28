@@ -1,0 +1,67 @@
+name: Build and Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:          # PRs only build and test, they never deploy
+  workflow_dispatch:     # lets you run it manually from the Actions tab
+
+env:
+  PACKAGE_ID: azure-gh-od-tempconv-web    # must match the Package ID in the Octopus step
+  OCTOPUS_PROJECT: tempconv-web
+  VERSION: 1.0.${{ github.run_number }}
+  # The Octopus actions read these automatically
+  OCTOPUS_URL: ${{ vars.OCTOPUS_URL }}
+  OCTOPUS_SPACE: ${{ vars.OCTOPUS_SPACE }}
+  OCTOPUS_API_KEY: ${{ secrets.OCTOPUS_API_KEY }}
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # ---------- CI: build and test ----------
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Create package
+        run: |
+          npm prune --omit=dev                    # keep only runtime dependencies
+          find dist -name '*.test.js' -delete     # tests are not needed in Azure
+          zip -qr "$PACKAGE_ID.$VERSION.zip" package.json dist node_modules
+
+      # ---------- CD: hand over to Octopus ----------
+      - name: Push package to Octopus
+        if: github.event_name != 'pull_request'
+        uses: OctopusDeploy/push-package-action@v4
+        with:
+          packages: ${{ env.PACKAGE_ID }}.${{ env.VERSION }}.zip
+
+      - name: Create Octopus release
+        if: github.event_name != 'pull_request'
+        uses: OctopusDeploy/create-release-action@v4
+        with:
+          project: ${{ env.OCTOPUS_PROJECT }}
+          release_number: ${{ env.VERSION }}
+          package_version: ${{ env.VERSION }}
+
+      - name: Deploy release to Development
+        id: deploy
+        if: github.event_name != 'pull_request'
+        uses: OctopusDeploy/deploy-release-action@v4
+        with:
+          project: ${{ env.OCTOPUS_PROJECT }}
+          release_number: ${{ env.VERSION }}
+          environments: Development
+
+      - name: Wait for deployment to finish
+        if: github.event_name != 'pull_request'
+        uses: OctopusDeploy/await-task-action@v4
+        with:
+          server_task_id: ${{ fromJson(steps.deploy.outputs.server_tasks)[0].serverTaskId }}
